@@ -15,8 +15,11 @@ const generateToken = (id) => {
 // @desc    Register new user
 // @route   POST /api/users/register
 // @access  Public
+// Self-registration always creates a client account; any role or department
+// in the body is ignored. Privileged roles are assigned only by an admin via
+// PUT /api/users/:id.
 const registerUser = asyncHandler(async (req, res) => {
-    const { username, email, password, role, department_id } = req.body;
+    const { username, email, password } = req.body;
 
     if (!username || !email || !password) {
         res.status(400);
@@ -34,24 +37,8 @@ const registerUser = asyncHandler(async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    // Default role to 'client' if not provided or invalid
-    const userRole = ['admin', 'agent', 'client'].includes(role) ? role : 'client';
-
-    // Handle department_id for agents
-    let finalDepartmentId = null;
-    if (userRole === 'agent') {
-        if (!department_id) {
-            res.status(400);
-            throw new Error('Los agentes deben tener un department_id asignado.');
-        }
-        // Optional: Verify if department_id exists in the departments table
-        const [deptExists] = await pool.execute('SELECT id FROM departments WHERE id = ?', [department_id]);
-        if (deptExists.length === 0) {
-            res.status(400);
-            throw new Error('El department_id proporcionado no es válido.');
-        }
-        finalDepartmentId = department_id;
-    }
+    const userRole = 'client';
+    const finalDepartmentId = null;
 
     // Insert user into database
     const [result] = await pool.execute(
