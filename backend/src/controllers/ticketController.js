@@ -17,7 +17,7 @@ const getAllTickets = asyncHandler(async (req, res) => {
             u.username AS user_username,
             d.name AS department_name,
             a.username AS agent_username,
-            tf.id AS feedback_id, tf.rating AS feedback_rating, tf.comment AS feedback_comment, tf.created_at AS feedback_created_at
+            tf.id AS feedback_id, tf.user_id AS feedback_user_id, tf.rating AS feedback_rating, tf.comment AS feedback_comment, tf.created_at AS feedback_created_at
         FROM tickets t
         LEFT JOIN users u ON t.user_id = u.id
         LEFT JOIN departments d ON t.department_id = d.id
@@ -108,7 +108,7 @@ const getAllTickets = asyncHandler(async (req, res) => {
             formattedTicket.feedback = {
                 id: ticket.feedback_id,
                 ticket_id: ticket.id,
-                user_id: ticket.user_id, // El user_id del feedback es el cliente que lo envió
+                user_id: ticket.feedback_user_id, // El user_id del feedback es el cliente que lo envió
                 rating: ticket.feedback_rating,
                 comment: ticket.feedback_comment,
                 created_at: ticket.feedback_created_at
@@ -187,7 +187,7 @@ const getTicketById = asyncHandler(async (req, res) => {
             u.username AS user_username,
             d.name AS department_name,
             a.username AS agent_username,
-            tf.id AS feedback_id, tf.rating AS feedback_rating, tf.comment AS feedback_comment, tf.created_at AS feedback_created_at
+            tf.id AS feedback_id, tf.user_id AS feedback_user_id, tf.rating AS feedback_rating, tf.comment AS feedback_comment, tf.created_at AS feedback_created_at
         FROM tickets t
         LEFT JOIN users u ON t.user_id = u.id
         LEFT JOIN departments d ON t.department_id = d.id
@@ -242,7 +242,7 @@ const getTicketById = asyncHandler(async (req, res) => {
         formattedTicket.feedback = {
             id: ticket.feedback_id,
             ticket_id: ticket.id,
-            user_id: ticket.user_id, // El user_id del feedback es el cliente que lo envió
+            user_id: ticket.feedback_user_id, // El user_id del feedback es el cliente que lo envió
             rating: ticket.feedback_rating,
             comment: ticket.feedback_comment,
             created_at: ticket.feedback_created_at
