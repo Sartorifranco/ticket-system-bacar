@@ -59,6 +59,20 @@ data/
 backup/
 dumps/
 
+# Archivos de un directorio de datos de MySQL/InnoDB, aunque esté fuera de mysql_data/
+*.ibd
+*.MYD
+*.MYI
+*.frm
+ibdata*
+ib_logfile*
+ibtmp*
+auto.cnf
+
+# Claves privadas y certificados (p. ej. los que genera MySQL al inicializar)
+*.pem
+*.key
+
 # Archivos de socket de MySQL (específicos de Unix, ignorar en Windows)
 mysql_data/mysql.sock # ¡Esta línea es CRÍTICA y debe estar!
 
