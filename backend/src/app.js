@@ -35,6 +35,7 @@ app.use(cors({
 
 // Conexión a la base de datos
 const pool = require('./config/db');
+const { authenticateSocket, ownRooms, joinAuthorizedRoom } = require('./utils/socketRooms');
 
 // Importar rutas
 const authRoutes = require('./routes/authRoutes');
@@ -64,40 +65,37 @@ app.use('/api/bacar-keys', bacarKeyRoutes); // <-- ¡DESCOMENTADA!
 app.set('io', io);
 
 // Lógica de Socket.IO
+io.use(authenticateSocket);
+
 io.on('connection', (socket) => {
-    console.log(`[Socket.IO Server] Usuario conectado: ${socket.id}`);
-
-    const token = socket.handshake.auth.token;
-    if (token) {
-        try {
-            const jwt = require('jsonwebtoken');
-            const decoded = jwt.verify(token, process.env.JWT_SECRET);
-            socket.user = decoded;
-            console.log(`[Socket.IO Server] Socket ${socket.id} autenticado como usuario ${decoded.id} (${decoded.role})`);
-
-            if (decoded.role) {
-                socket.join(decoded.role);
-                console.log(`[Socket.IO Server] Socket ${socket.id} se unió a la sala '${decoded.role}'.`);
-            }
-            if (decoded.department_id) {
-                socket.join(`department-${decoded.department_id}`);
-                console.log(`[Socket.IO Server] Socket ${socket.id} se unió a la sala 'department-${decoded.department_id}'.`);
-            }
-
-        } catch (error) {
-            console.error('[Socket.IO Server] Error de autenticación de Socket.IO:', error.message);
-            socket.disconnect(true);
-        }
-    } else {
-        console.log('[Socket.IO Server] Socket conectado sin token de autenticación.');
+    const user = socket.data.user;
+    if (!user) {
+        console.log(`[Socket.IO Server] Socket ${socket.id} sin autenticación válida. Desconectando.`);
+        socket.disconnect(true);
+        return;
     }
 
-    socket.on('joinRoom', ({ roomName, userId }) => {
+    console.log(`[Socket.IO Server] Socket ${socket.id} autenticado como usuario ${user.id} (${user.role})`);
+    for (const roomName of ownRooms(user)) {
         socket.join(roomName);
-        console.log(`[Socket.IO Server] Socket ${socket.id} se unió a la sala '${roomName}'.`);
+    }
+
+    socket.on('joinRoom', async (data) => {
+        const roomName = data && data.roomName;
+        try {
+            if (await joinAuthorizedRoom(socket, roomName)) {
+                console.log(`[Socket.IO Server] Socket ${socket.id} se unió a la sala '${roomName}'.`);
+            } else {
+                console.log(`[Socket.IO Server] Socket ${socket.id} no autorizado para la sala '${roomName}'.`);
+            }
+        } catch (error) {
+            console.error(`[Socket.IO Server] Error al unir el socket ${socket.id} a la sala:`, error.message);
+        }
     });
 
-    socket.on('leaveRoom', ({ roomName }) => {
+    socket.on('leaveRoom', (data) => {
+        const roomName = data && data.roomName;
+        if (typeof roomName !== 'string' || roomName === socket.id) return;
         socket.leave(roomName);
         console.log(`[Socket.IO Server] Socket ${socket.id} dejó la sala '${roomName}'.`);
     });
