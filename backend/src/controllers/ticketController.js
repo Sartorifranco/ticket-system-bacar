@@ -24,50 +24,57 @@ const getAllTickets = asyncHandler(async (req, res) => {
         LEFT JOIN users a ON t.assigned_to_user_id = a.id
         LEFT JOIN ticket_feedback tf ON t.id = tf.ticket_id -- <-- ¡CLAVE! JOIN para obtener el feedback
     `;
-    const queryParams = [];
+    // Las mismas cláusulas se usan para la consulta de tickets y para el contador,
+    // de modo que ambos respeten siempre el mismo alcance de autorización.
+    const filterParams = [];
     const whereClauses = [];
 
-    // Lógica de autorización para clientes: Un cliente solo puede ver sus propios tickets.
+    // Alcance de autorización (igual que en getTicketById). Los filtros de la query
+    // se combinan con AND y por lo tanto solo pueden restringir este alcance.
     if (authenticatedUserRole === 'client') {
         whereClauses.push('t.user_id = ?');
-        queryParams.push(authenticatedUserId);
-    } else {
-        // Para admin/agente, aplicar filtro user_id si se proporciona en la query.
-        if (user_id) {
-            whereClauses.push('t.user_id = ?');
-            queryParams.push(user_id);
-        }
+        filterParams.push(authenticatedUserId);
+    } else if (authenticatedUserRole === 'agent') {
+        whereClauses.push('(t.assigned_to_user_id = ? OR t.department_id = ?)');
+        filterParams.push(authenticatedUserId, req.user.department_id ?? null);
+    } else if (authenticatedUserRole !== 'admin') {
+        res.status(403);
+        throw new Error('No autorizado para ver tickets.');
     }
 
-    // Otros filtros
+    if (authenticatedUserRole !== 'client' && user_id) {
+        whereClauses.push('t.user_id = ?');
+        filterParams.push(user_id);
+    }
+
     if (status) {
         const statuses = status.split(',');
         const statusPlaceholders = statuses.map(() => '?').join(',');
         whereClauses.push(`t.status IN (${statusPlaceholders})`);
-        queryParams.push(...statuses);
+        filterParams.push(...statuses);
     }
     if (priority) {
         const priorities = priority.split(',');
         const priorityPlaceholders = priorities.map(() => '?').join(',');
         whereClauses.push(`t.priority IN (${priorityPlaceholders})`);
-        queryParams.push(...priorities);
+        filterParams.push(...priorities);
     }
     if (department_id) {
         whereClauses.push('t.department_id = ?');
-        queryParams.push(department_id);
+        filterParams.push(department_id);
     }
     if (assigned_to_user_id) {
         whereClauses.push('t.assigned_to_user_id = ?');
-        queryParams.push(assigned_to_user_id);
+        filterParams.push(assigned_to_user_id);
     }
     if (title) { // Añadir filtro por título
         whereClauses.push('t.title LIKE ?');
-        queryParams.push(`%${title}%`);
+        filterParams.push(`%${title}%`);
     }
 
-    if (whereClauses.length > 0) {
-        query += ` WHERE ${whereClauses.join(' AND ')}`;
-    }
+    const whereSql = whereClauses.length > 0 ? ` WHERE ${whereClauses.join(' AND ')}` : '';
+    query += whereSql;
+    const queryParams = [...filterParams];
 
     // Sorting
     const validSortColumns = ['id', 'title', 'status', 'priority', 'created_at', 'updated_at', 'closed_at'];
@@ -119,50 +126,8 @@ const getAllTickets = asyncHandler(async (req, res) => {
 
 
     // Para obtener el total de tickets sin el límite/offset para la paginación
-    let countQuery = `SELECT COUNT(*) AS total FROM tickets t`;
-    const countQueryParams = [];
-    
-    // Replicar la lógica de filtrado para el contador
-    const countWhereClauses = [];
-    if (authenticatedUserRole === 'client') {
-        countWhereClauses.push('t.user_id = ?');
-        countQueryParams.push(authenticatedUserId);
-    } else {
-        if (user_id) {
-            countWhereClauses.push('t.user_id = ?');
-            countQueryParams.push(user_id);
-        }
-    }
-    if (status) {
-        const statuses = status.split(',');
-        const statusPlaceholders = statuses.map(() => '?').join(',');
-        countWhereClauses.push(`t.status IN (${statusPlaceholders})`);
-        countQueryParams.push(...statuses);
-    }
-    if (priority) {
-        const priorities = priority.split(',');
-        const priorityPlaceholders = priorities.map(() => '?').join(',');
-        countWhereClauses.push(`t.priority IN (${priorityPlaceholders})`);
-        countQueryParams.push(...priorities);
-    }
-    if (department_id) {
-        countWhereClauses.push('t.department_id = ?');
-        countQueryParams.push(department_id);
-    }
-    if (assigned_to_user_id) {
-        countWhereClauses.push('t.assigned_to_user_id = ?');
-        countQueryParams.push(assigned_to_user_id);
-    }
-    if (title) {
-        countWhereClauses.push('t.title LIKE ?');
-        countQueryParams.push(`%${title}%`);
-    }
-
-    if (countWhereClauses.length > 0) {
-        countQuery += ` WHERE ${countWhereClauses.join(' AND ')}`;
-    }
-
-    const [totalRows] = await pool.execute(countQuery, countQueryParams);
+    const countQuery = `SELECT COUNT(*) AS total FROM tickets t${whereSql}`;
+    const [totalRows] = await pool.execute(countQuery, filterParams);
     const total = totalRows[0].total;
 
     res.status(200).json({
