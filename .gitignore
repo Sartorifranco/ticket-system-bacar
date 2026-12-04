@@ -40,6 +40,12 @@ Thumbs.db
 .env.*.local
 *.env
 
+# Claves privadas y certificados (MySQL los genera en mysql_data/ al iniciar)
+*.pem
+*.key
+*.p12
+*.pfx
+
 # Caché de TypeScript
 tsconfig.tsbuildinfo
 
