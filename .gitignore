@@ -62,6 +62,12 @@ dumps/
 # Archivos de socket de MySQL (específicos de Unix, ignorar en Windows)
 mysql_data/mysql.sock # ¡Esta línea es CRÍTICA y debe estar!
 
+# Claves privadas y certificados (nunca subirlos al repositorio)
+*.pem
+*.key
+*.p12
+*.pfx
+
 # Python virtual environments (si tu backend es Python)
 venv/
 .venv/
