@@ -14,29 +14,19 @@ const generateToken = (id, role, department_id) => {
 
 // @desc    Register new user
 // @route   POST /api/auth/register
-// @access  Public (inicialmente, luego podría ser restringido por admin)
+// @access  Public
+// El registro público siempre crea cuentas 'client' sin departamento. Los roles
+// 'admin' y 'agent' solo los asigna un administrador (PUT /api/users/:id).
 const registerUser = asyncHandler(async (req, res) => {
-    const { username, email, password, role, department_id } = req.body;
+    const { username, email, password } = req.body;
 
-    if (!username || !email || !password || !role) {
+    if (!username || !email || !password) {
         res.status(400);
-        throw new Error('Por favor, ingresa todos los campos requeridos: username, email, password, role.');
+        throw new Error('Por favor, ingresa todos los campos requeridos: username, email, password.');
     }
 
-    // Validar si el rol es válido
-    const validRoles = ['admin', 'agent', 'client'];
-    if (!validRoles.includes(role)) {
-        res.status(400);
-        throw new Error('Rol inválido. Los roles permitidos son: admin, agent, client.');
-    }
-
-    // Validar department_id para agentes
-    if (role === 'agent' && !department_id) {
-        res.status(400);
-        throw new Error('Los agentes deben tener un department_id asignado.');
-    }
-    // Asegurarse de que department_id sea null para clientes y admins si no aplica
-    const finalDepartmentId = (role === 'agent' && department_id) ? department_id : null;
+    const role = 'client';
+    const finalDepartmentId = null;
 
     // Comprobar si el usuario ya existe
     const [userExistsRows] = await pool.execute('SELECT * FROM users WHERE email = ?', [email]);
