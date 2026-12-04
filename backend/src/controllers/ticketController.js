@@ -2,6 +2,7 @@
 const pool = require('../config/db');
 const asyncHandler = require('express-async-handler'); // Usar express-async-handler
 const { logActivity } = require('../services/activityLogService'); // Importar SOLO este servicio de log
+const { emitToTicketRoom } = require('../utils/socketRooms');
 
 // @desc    Get all tickets
 // @route   GET /api/tickets
@@ -384,7 +385,7 @@ const updateTicket = asyncHandler(async (req, res) => {
 
     // Emit socket event
     if (req.app.get('io')) {
-        req.app.get('io').to(`ticket-${id}`).emit('ticketUpdated', {
+        await emitToTicketRoom(req.app.get('io'), newTicketData, 'ticketUpdated', {
             message: `Ticket #${id} ha sido actualizado por ${req.user.username}.`,
             ticketId: parseInt(id),
         });
@@ -484,7 +485,7 @@ const addCommentToTicket = asyncHandler(async (req, res) => {
     }
 
     // Verify ticket existence and user authorization
-    const [ticketRows] = await pool.execute('SELECT user_id, assigned_to_user_id, department_id, title FROM tickets WHERE id = ?', [ticketId]);
+    const [ticketRows] = await pool.execute('SELECT id, user_id, assigned_to_user_id, department_id, title FROM tickets WHERE id = ?', [ticketId]);
     if (ticketRows.length === 0) {
         res.status(404);
         throw new Error('Ticket no encontrado.');
@@ -525,7 +526,7 @@ const addCommentToTicket = asyncHandler(async (req, res) => {
     // Emit socket event
     if (req.app.get('io')) {
         // Notificar a la sala del ticket (todos los que lo están viendo)
-        req.app.get('io').to(`ticket-${ticketId}`).emit('newComment', {
+        await emitToTicketRoom(req.app.get('io'), ticket, 'newComment', {
             message: `Nuevo comentario en ticket #${ticketId} por ${username}.`,
             ticketId: parseInt(ticketId),
             commentId: newCommentId,
