@@ -2,17 +2,70 @@
 const pool = require('../config/db');
 const asyncHandler = require('../middleware/asyncHandler');
 const { createActivityLog } = require('../utils/activityLogger');
+const {
+    DeviceCredentialVaultError,
+    isConfigured: isVaultConfigured,
+    isEncrypted,
+    encryptDeviceCredential,
+    decryptDeviceCredential,
+} = require('../utils/deviceCredentialVault');
+
+const sealPassword = (res, password) => {
+    if (typeof password !== 'string') {
+        res.status(400);
+        throw new Error('La contraseña del dispositivo debe ser un texto.');
+    }
+    try {
+        return encryptDeviceCredential(password);
+    } catch (error) {
+        if (error instanceof DeviceCredentialVaultError) {
+            console.error('[BacarKeys] No se puede cifrar la contraseña del dispositivo:', error.message);
+            res.status(500);
+            throw new Error('El almacén de credenciales de dispositivos no está configurado.');
+        }
+        throw error;
+    }
+};
+
+// Cifra en el lugar una contraseña heredada en texto plano. La condición sobre el
+// valor leído evita sobrescribir un cambio concurrente.
+const encryptLegacyRow = async (id, storedPassword) => {
+    const sealed = encryptDeviceCredential(storedPassword);
+    await pool.execute(
+        'UPDATE bacar_keys SET password = ?, updated_at = updated_at WHERE id = ? AND password = ?',
+        [sealed, id, storedPassword]
+    );
+};
+
+// @desc    Encrypt any Bacar key passwords still stored in plain text
+const encryptLegacyBacarKeyPasswords = async () => {
+    if (!isVaultConfigured()) {
+        console.warn('[BacarKeys] DEVICE_CREDENTIAL_KEY no está configurada; no se cifraron contraseñas heredadas.');
+        return 0;
+    }
+    const [rows] = await pool.execute('SELECT id, password FROM bacar_keys');
+    let migrated = 0;
+    for (const row of rows) {
+        if (row.password != null && !isEncrypted(row.password)) {
+            await encryptLegacyRow(row.id, row.password);
+            migrated += 1;
+        }
+    }
+    if (migrated > 0) {
+        console.log(`[BacarKeys] ${migrated} contraseña(s) de dispositivo heredada(s) cifrada(s).`);
+    }
+    return migrated;
+};
 
 // @desc    Get all Bacar keys
 // @route   GET /api/bacar-keys
 // @access  Admin
 const getBacarKeys = asyncHandler(async (req, res) => {
-    // Selecciona las columnas que realmente tienes en tu tabla bacar_keys
-    const [keys] = await pool.execute('SELECT id, device_user, username, password, notes, created_at, updated_at FROM bacar_keys');
+    const [keys] = await pool.execute('SELECT id, device_user, username, notes, created_at, updated_at FROM bacar_keys');
     res.status(200).json(keys);
 });
 
-// @desc    Get single Bacar key by ID
+// @desc    Get single Bacar key by ID (only place the device password is decrypted)
 // @route   GET /api/bacar-keys/:id
 // @access  Admin
 const getBacarKeyById = asyncHandler(async (req, res) => {
@@ -23,7 +76,22 @@ const getBacarKeyById = asyncHandler(async (req, res) => {
         res.status(404);
         throw new Error('Clave Bacar no encontrada.');
     }
-    res.status(200).json(keyRows[0]);
+    const { password: storedPassword, ...key } = keyRows[0];
+
+    let password = null;
+    if (isVaultConfigured()) {
+        if (isEncrypted(storedPassword)) {
+            password = decryptDeviceCredential(storedPassword);
+        } else if (storedPassword != null) {
+            await encryptLegacyRow(key.id, storedPassword);
+            password = storedPassword;
+        }
+    }
+    if (password === null) {
+        console.error(`[BacarKeys] No se pudo descifrar la contraseña de la clave Bacar #${key.id}.`);
+    }
+
+    res.status(200).json({ ...key, password, password_available: password !== null });
 });
 
 // @desc    Create new Bacar key
@@ -38,9 +106,11 @@ const createBacarKey = asyncHandler(async (req, res) => {
         throw new Error('Por favor, ingrese el usuario del dispositivo, el usuario y la contraseña.');
     }
 
+    const sealedPassword = sealPassword(res, password);
+
     const [result] = await pool.execute(
         'INSERT INTO bacar_keys (device_user, username, password, notes) VALUES (?, ?, ?, ?)',
-        [device_user, username, password, notes || null]
+        [device_user, username, sealedPassword, notes || null]
     );
 
     const newKeyId = result.insertId;
@@ -82,9 +152,9 @@ const updateBacarKey = asyncHandler(async (req, res) => {
 
     if (device_user !== undefined) { updateFields.device_user = device_user; updateParams.push(device_user); }
     if (username !== undefined) { updateFields.username = username; updateParams.push(username); }
-    if (password !== undefined && password !== '') {
-        updateFields.password = password; // Asumiendo que no se hashea aquí o ya viene hasheada si es necesario
-        updateParams.push(password);
+    if (password !== undefined && password !== null && password !== '') {
+        updateFields.password = '********';
+        updateParams.push(sealPassword(res, password));
     }
     if (notes !== undefined) { updateFields.notes = notes; updateParams.push(notes || null); }
 
@@ -156,4 +226,5 @@ module.exports = {
     createBacarKey,
     updateBacarKey,
     deleteBacarKey,
+    encryptLegacyBacarKeyPasswords,
 };

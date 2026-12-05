@@ -108,7 +108,9 @@ export interface BacarKey {
     id: number;
     device_user: string;
     username: string;
-    password: string; // Si tu backend no devuelve esto, puede ser problemático. Considera omitirlo si no es necesario.
+    // Solo lo devuelve GET /api/bacar-keys/:id; el listado nunca incluye la contraseña.
+    password?: string | null;
+    password_available?: boolean;
     notes: string | null;
     created_at: string;
     updated_at: string;
@@ -116,7 +118,7 @@ export interface BacarKey {
     created_by_username?: string | null; // Añadido null para flexibilidad
 }
 
-export type BacarKeyFormData = Omit<BacarKey, 'id' | 'created_at' | 'updated_at' | 'created_by_user_id' | 'created_by_username'>;
+export type BacarKeyFormData = Omit<BacarKey, 'id' | 'created_at' | 'updated_at' | 'created_by_user_id' | 'created_by_username' | 'password_available'>;
 
 
 // ====================================================================
