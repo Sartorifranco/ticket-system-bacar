@@ -1,6 +1,7 @@
 // backend/src/controllers/activityLogController.js
 const asyncHandler = require('express-async-handler');
 const pool = require('../config/db');
+const { redactSensitiveFields } = require('../utils/redactSensitiveFields');
 
 // @desc    Get recent activity logs (or all with pagination)
 // @route   GET /api/activity-logs
@@ -58,10 +59,11 @@ const getRecentActivityLogs = asyncHandler(async (req, res) => {
 
         const [logs] = await pool.execute(query, queryParams);
 
+        // Entries written before redaction existed may still hold credential columns.
         const parsedLogs = logs.map(log => ({
             ...log,
-            old_value: typeof log.old_value === 'string' && log.old_value !== null ? JSON.parse(log.old_value) : log.old_value,
-            new_value: typeof log.new_value === 'string' && log.new_value !== null ? JSON.parse(log.new_value) : log.new_value,
+            old_value: redactSensitiveFields(typeof log.old_value === 'string' && log.old_value !== null ? JSON.parse(log.old_value) : log.old_value),
+            new_value: redactSensitiveFields(typeof log.new_value === 'string' && log.new_value !== null ? JSON.parse(log.new_value) : log.new_value),
         }));
 
         // Obtener el total de logs (con los mismos filtros)

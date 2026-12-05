@@ -1,5 +1,6 @@
 // backend/src/services/activityLogService.js
 const pool = require('../config/db'); // Asegúrate de que esta ruta sea correcta para tu conexión a la DB
+const { redactSensitiveFields } = require('../utils/redactSensitiveFields');
 
 /**
  * Registra una actividad en la tabla activity_logs.
@@ -24,6 +25,8 @@ const logActivity = async (
     oldValue = null,
     newValue = null
 ) => {
+    oldValue = redactSensitiveFields(oldValue);
+    newValue = redactSensitiveFields(newValue);
     try {
         console.log(`[ActivityLogService] Intentando registrar actividad: 
             userId=${userId}, username=${username}, role=${userRole}, actionType=${actionType}, description=${description}, 
