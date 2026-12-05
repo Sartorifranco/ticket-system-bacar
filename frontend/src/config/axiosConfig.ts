@@ -1,9 +1,11 @@
 import axios, { InternalAxiosRequestConfig, AxiosResponse } from 'axios';
 
-// Define la URL base de tu backend
-// ¡IMPORTANTE! Asegúrate de que termine con una barra para evitar problemas de concatenación
-// Usa la dirección IP específica para el entorno local
-const API_BASE_URL = 'http://192.168.0.236:5000'; 
+// Define la URL base de tu backend con REACT_APP_API_URL (debe ser https://)
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'https://localhost:5000';
+
+if (new URL(API_BASE_URL).protocol !== 'https:') {
+  throw new Error('REACT_APP_API_URL debe usar https:// para no enviar credenciales en texto plano.');
+}
 
 const api = axios.create({
   // Asegura que la baseURL siempre termina con una barra

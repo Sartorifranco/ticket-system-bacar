@@ -1,8 +1,9 @@
 // C:\my-ticket-system\frontend\src\config\index.ts
 
-// Define la URL base de tu API backend
-// En desarrollo, apunta a donde esté corriendo tu backend (http://192.168.0.236:5000 en tu caso)
-// En producción, debe ser la URL de tu API desplegada
-export const API_URL = process.env.NODE_ENV === 'production'
-  ? 'https://api.tudominio.com' // <<-- ¡RECUERDA CAMBIAR ESTO PARA TU DESPLIEGUE EN PRODUCCIÓN!
-  : 'http://192.168.0.236:5000'; // <<-- Confirmado: tu backend corre en esta dirección y puerto
+// Define la URL base de tu API backend con REACT_APP_API_URL en cada entorno.
+// Debe ser https:// para que contraseñas y tokens no viajen en texto plano.
+export const API_URL = process.env.REACT_APP_API_URL || 'https://localhost:5000';
+
+if (new URL(API_URL).protocol !== 'https:') {
+  throw new Error('REACT_APP_API_URL debe usar https:// para no enviar credenciales en texto plano.');
+}

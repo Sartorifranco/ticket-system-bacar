@@ -117,7 +117,7 @@ const AdminTicketsListPage: React.FC = () => {
 
     useEffect(() => {
         if (user && token && user.role === 'admin' && !socket.current) {
-            socket.current = io(process.env.REACT_APP_API_URL || 'http://localhost:5000', {
+            socket.current = io(process.env.REACT_APP_API_URL || 'https://localhost:5000', {
                 auth: { token: token }
             });
 

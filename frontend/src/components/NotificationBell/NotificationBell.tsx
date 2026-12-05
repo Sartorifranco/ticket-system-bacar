@@ -86,7 +86,7 @@ const NotificationBell: React.FC = () => {
     // Conexión Socket.IO para notificaciones en tiempo real
     useEffect(() => {
         if (user && token && !socket.current) {
-            socket.current = io(process.env.REACT_APP_API_URL || 'http://localhost:5000', {
+            socket.current = io(process.env.REACT_APP_API_URL || 'https://localhost:5000', {
                 auth: { token: token }
             });
 

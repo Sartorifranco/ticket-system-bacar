@@ -3,16 +3,21 @@ const express = require('express');
 const dotenv = require('dotenv');
 const cors = require('cors');
 const path = require('path');
-const http = require('http');
 const { Server } = require('socket.io');
+const { createServer, isSecureConnection, requireSecureTransport } = require('./utils/secureTransport');
 
 // Cargar variables de entorno
 dotenv.config();
 
 const app = express();
 
-// Crear un servidor HTTP a partir de la aplicación Express
-const server = http.createServer(app);
+// Proxy que termina TLS delante de la API (p. ej. 'loopback' o su IP)
+if (process.env.TRUST_PROXY) {
+    app.set('trust proxy', process.env.TRUST_PROXY);
+}
+
+// HTTPS si TLS_CERT_FILE/TLS_KEY_FILE están definidos; si no, HTTP detrás de un proxy TLS
+const server = createServer(app);
 
 // Configurar Socket.IO
 const io = new Server(server, {
@@ -22,6 +27,16 @@ const io = new Server(server, {
         credentials: true
     }
 });
+
+io.engine.use((req, res, next) => {
+    if (isSecureConnection(req, app.get('trust proxy fn'))) {
+        return next();
+    }
+    next(new Error('Se requiere una conexión HTTPS.'));
+});
+
+// Rechazar cualquier petición que no llegue por HTTPS
+app.use(requireSecureTransport);
 
 // Middleware para parsear JSON
 app.use(express.json());
@@ -122,5 +137,6 @@ if (process.env.NODE_ENV === 'production') {
 const PORT = process.env.PORT || 5000;
 
 server.listen(PORT, () => {
-    console.log(`Servidor iniciado en http://0.0.0.0:${PORT}`);
+    const scheme = process.env.TLS_CERT_FILE ? 'https' : 'http';
+    console.log(`Servidor iniciado en ${scheme}://0.0.0.0:${PORT}`);
 });
