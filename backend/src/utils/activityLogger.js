@@ -1,5 +1,6 @@
 // backend/src/utils/activityLogger.js
 const pool = require('../config/db');
+const { redactSensitiveFields } = require('./redactSensitiveFields');
 
 /**
  * Registra una actividad en la base de datos.
@@ -14,8 +15,8 @@ const pool = require('../config/db');
 const createActivityLog = async (userId, targetType, actionType, description, targetId = null, oldValue = null, newValue = null) => {
     try {
         // Convierte objetos a JSON string si no son null
-        const oldValJson = oldValue ? JSON.stringify(oldValue) : null;
-        const newValJson = newValue ? JSON.stringify(newValue) : null;
+        const oldValJson = oldValue ? JSON.stringify(redactSensitiveFields(oldValue)) : null;
+        const newValJson = newValue ? JSON.stringify(redactSensitiveFields(newValue)) : null;
 
         // Opcional: Obtener username y user_role desde la DB si no se pasan
         let username = null;
