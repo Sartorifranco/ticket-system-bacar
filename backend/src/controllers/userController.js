@@ -4,6 +4,10 @@ const asyncHandler = require('../middleware/asyncHandler');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { createActivityLog } = require('../utils/activityLogger'); // Asegúrate de importar esto
+const { redactSensitiveFields } = require('../utils/redactSensitiveFields');
+
+// Columns safe to copy into activity logs; never include password_hash.
+const AUDIT_USER_COLUMNS = 'id, username, email, role, department_id, created_at, updated_at';
 
 // Helper function to generate JWT
 const generateToken = (id) => {
@@ -202,7 +206,7 @@ const updateUser = asyncHandler(async (req, res) => {
     const { username, email, password, role, department_id } = req.body;
     const requestingUserId = req.user.id;
 
-    const [existingUserRows] = await pool.execute('SELECT * FROM users WHERE id = ?', [id]);
+    const [existingUserRows] = await pool.execute(`SELECT ${AUDIT_USER_COLUMNS} FROM users WHERE id = ?`, [id]);
     if (existingUserRows.length === 0) {
         res.status(404);
         throw new Error('Usuario no encontrado.');
@@ -260,7 +264,7 @@ const updateUser = asyncHandler(async (req, res) => {
     await pool.execute(`UPDATE users SET ${setClauses}, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, updateParams);
 
     // Fetch updated user data for logging
-    const [updatedUserRows] = await pool.execute('SELECT * FROM users WHERE id = ?', [id]);
+    const [updatedUserRows] = await pool.execute(`SELECT ${AUDIT_USER_COLUMNS} FROM users WHERE id = ?`, [id]);
     const newUserData = updatedUserRows[0];
 
     // Log activity
@@ -277,7 +281,7 @@ const updateUser = asyncHandler(async (req, res) => {
     res.status(200).json({
         success: true,
         message: 'Usuario actualizado exitosamente.',
-        updatedFields: updateFields,
+        updatedFields: redactSensitiveFields(updateFields),
     });
 });
 
@@ -288,7 +292,7 @@ const deleteUser = asyncHandler(async (req, res) => {
     const { id } = req.params;
     const requestingUserId = req.user.id;
 
-    const [existingUserRows] = await pool.execute('SELECT * FROM users WHERE id = ?', [id]);
+    const [existingUserRows] = await pool.execute(`SELECT ${AUDIT_USER_COLUMNS} FROM users WHERE id = ?`, [id]);
     if (existingUserRows.length === 0) {
         res.status(404);
         throw new Error('Usuario no encontrado.');
