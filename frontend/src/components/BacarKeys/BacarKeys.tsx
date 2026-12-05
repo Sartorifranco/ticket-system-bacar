@@ -172,7 +172,7 @@ const BacarKeys: React.FC = () => {
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{key.id}</td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{key.device_user}</td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{key.username}</td>
-                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{key.password}</td>
+                                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">••••••••</td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{key.notes || 'N/A'}</td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{key.created_by_username}</td>
                                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{new Date(key.created_at).toLocaleString()}</td>

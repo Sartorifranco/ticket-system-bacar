@@ -21,26 +21,55 @@ const BacarKeyEditModal: React.FC<BacarKeyEditModalProps> = ({ isOpen, onClose, 
     const [password, setPassword] = useState('');
     const [notes, setNotes] = useState('');
     const [loading, setLoading] = useState(false);
+    const [revealing, setRevealing] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
 
     useEffect(() => {
+        // La contraseña nunca viene en el listado; se deja vacía para conservar la actual.
+        setPassword('');
+        setShowPassword(false);
         if (initialData) {
             setDeviceUser(initialData.device_user);
             setUsername(initialData.username);
-            setPassword(initialData.password); // Asumiendo que la contraseña se devuelve para edición (cuidado con seguridad)
             setNotes(initialData.notes || '');
         } else {
             setDeviceUser('');
             setUsername('');
-            setPassword('');
             setNotes('');
         }
     }, [initialData, isOpen]);
+
+    const handleRevealPassword = async () => {
+        if (!initialData) return;
+        setRevealing(true);
+        try {
+            const response = await api.get<BacarKey>(`/api/bacar-keys/${initialData.id}`, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            if (response.data.password_available && typeof response.data.password === 'string') {
+                setPassword(response.data.password);
+                setShowPassword(true);
+            } else {
+                addNotification('No se pudo descifrar la contraseña guardada.', 'error');
+            }
+        } catch (err: unknown) {
+            console.error('Error fetching Bacar Key:', err);
+            if (isAxiosErrorTypeGuard(err)) {
+                const apiError = err.response?.data as ApiResponseError;
+                addNotification(`Error al obtener la contraseña: ${apiError?.message || 'Error desconocido'}`, 'error');
+            } else {
+                addNotification('Ocurrió un error inesperado al obtener la contraseña.', 'error');
+            }
+        } finally {
+            setRevealing(false);
+        }
+    };
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setLoading(true);
 
-        if (!deviceUser.trim() || !username.trim() || !password.trim()) {
+        if (!deviceUser.trim() || !username.trim() || (!initialData && !password.trim())) {
             addNotification('Usuario de dispositivo, usuario y contraseña son obligatorios.', 'warning');
             setLoading(false);
             return;
@@ -50,9 +79,11 @@ const BacarKeyEditModal: React.FC<BacarKeyEditModalProps> = ({ isOpen, onClose, 
             const dataToSave: BacarKeyFormData = {
                 device_user: deviceUser,
                 username: username,
-                password: password,
                 notes: notes || null, // Asegura que notes sea null si está vacío
             };
+            if (password.trim()) {
+                dataToSave.password = password;
+            }
 
             if (initialData) {
                 // Actualizar clave existente
@@ -120,15 +151,27 @@ const BacarKeyEditModal: React.FC<BacarKeyEditModalProps> = ({ isOpen, onClose, 
                     <div className="mb-4">
                         <label htmlFor="password" className="block text-gray-700 text-sm font-bold mb-2">Contraseña:</label>
                         <input
-                            type="text" // Puedes cambiar a "password" si no quieres que se vea el valor actual
+                            type={showPassword ? 'text' : 'password'}
                             id="password"
                             name="password"
                             className="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
-                            required
+                            placeholder={initialData ? 'Dejar en blanco para mantener la actual' : ''}
+                            autoComplete="new-password"
+                            required={!initialData}
                             disabled={loading}
                         />
+                        {initialData && (
+                            <button
+                                type="button"
+                                onClick={handleRevealPassword}
+                                className="mt-2 text-sm text-blue-600 hover:text-blue-900"
+                                disabled={loading || revealing}
+                            >
+                                {revealing ? 'Obteniendo...' : 'Mostrar contraseña actual'}
+                            </button>
+                        )}
                     </div>
                     <div className="mb-4">
                         <label htmlFor="notes" className="block text-gray-700 text-sm font-bold mb-2">Notas (Opcional):</label>
