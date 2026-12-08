@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const asyncHandler = require('../middleware/asyncHandler');
 const { logActivity } = require('../services/activityLogService'); // Importar el servicio de log
+const { reserveLoginAttempt, DUMMY_HASH } = require('../utils/loginThrottle');
 
 // Función auxiliar para generar el token JWT
 const generateToken = (id, role, department_id) => {
@@ -100,10 +101,26 @@ const loginUser = asyncHandler(async (req, res) => {
     const { email, password } = req.body;
 
     // Comprobar si el usuario existe y obtener su hash de contraseña
-    const [userRows] = await pool.execute('SELECT id, username, email, password_hash, role, department_id FROM users WHERE email = ?', [email]);
-    const user = userRows[0];
+    let user;
+    if (typeof email === 'string') {
+        const [userRows] = await pool.execute('SELECT id, username, email, password_hash, role, department_id FROM users WHERE email = ?', [email]);
+        user = userRows[0];
+    }
 
-    if (user && (await bcrypt.compare(password, user.password_hash))) {
+    const attempt = reserveLoginAttempt({ ip: req.ip, userId: user ? user.id : null, email });
+    if (!attempt.allowed) {
+        res.status(429);
+        res.set('Retry-After', String(attempt.retryAfterSeconds));
+        throw new Error('Demasiados intentos de inicio de sesión. Intenta nuevamente más tarde.');
+    }
+
+    const passwordMatches = await bcrypt.compare(
+        typeof password === 'string' ? password : '',
+        user ? user.password_hash : DUMMY_HASH
+    );
+
+    if (user && typeof password === 'string' && passwordMatches) {
+        attempt.succeeded();
         // Generar token JWT con el ID, ROL y DEPARTMENT_ID del usuario
         const token = generateToken(user.id, user.role, user.department_id);
 
